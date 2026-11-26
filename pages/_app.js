@@ -182,6 +182,11 @@ function IguanaDevelopmentTech({ Component, pageProps }) {
 				data-website-id="52df9c02-9c0f-4478-bee5-c45836c20341"
 				data-domains="jageticbojan.com,www.jageticbojan.com"
 			/>
+			{/* GA4: one property for all jageticbojan.com sites, split by hostname. SPA page views come from enhanced measurement (history changes). */}
+			<Script strategy="afterInteractive" src="https://www.googletagmanager.com/gtag/js?id=G-XH76YK5N9K" />
+			<Script id="ga4" strategy="afterInteractive">
+				{"window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());if(/(^|\\.)jageticbojan\\.com$/.test(location.hostname))gtag('config','G-XH76YK5N9K')"}
+			</Script>
 			
 			<Layout>
 				<Component {...pageProps} />
