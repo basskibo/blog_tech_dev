@@ -116,11 +116,14 @@ const NextConfiguration = {
 				]
 			},
 			{
+				// One day, not "immutable for a year": headers() also applies to 404s, so a request
+				// that arrived before an image was deployed kept a 404 cached for a year
+				// (happened with the first JagiLLM covers). File names in /images are not hashed.
 				source: '/images/:path*',
 				headers: [
 					{
 						key: 'Cache-Control',
-						value: 'public, max-age=31536000, immutable'
+						value: 'public, max-age=86400, stale-while-revalidate=604800'
 					}
 				]
 			}
