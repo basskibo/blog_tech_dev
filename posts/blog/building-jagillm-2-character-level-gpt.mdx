@@ -139,7 +139,67 @@ Four tests caught real or classic bugs before I spent an hour training:
 
 ## Results
 
-{/* TODO: fill in from artifacts/charlm/log.csv and generated samples once the run finishes */}
+3,000 steps took about an hour on my machine while it was also busy with other work; on an idle machine it is about 35 minutes. Hover the chart to see each measurement:
+
+<LossChart data={[[0, 4.0807, 4.0795],[250, 2.1504, 2.1810],[500, 1.7634, 1.8948],[750, 1.6164, 1.7870],[1000, 1.5223, 1.7074],[1250, 1.4645, 1.6419],[1500, 1.4158, 1.5956],[1750, 1.3772, 1.5786],[2000, 1.3498, 1.5416],[2250, 1.3227, 1.5245],[2500, 1.3039, 1.5053],[2750, 1.2925, 1.4995],[2999, 1.2814, 1.4905]]} baseline={4.17} baselineLabel="random guess, ln(65)" />
+
+How to read it:
+
+<LgList>
+<li>**Steps 0 to 250: the big drop.** Loss falls from 4.1 (random guessing) to 2.2. The model learns which characters are common and which pairs go together: "th", "e ", capital letters after a newline.</li>
+<li>**Steps 250 to 1,500: words appear.** Loss reaches about 1.6. Spelling and line structure come together.</li>
+<li>**Steps 1,500 to 3,000: diminishing returns.** Validation loss improves by only 0.1 in the second half, ending at **1.49**.</li>
+<li>**The gap.** Validation loss sits about 0.2 above training loss and the gap keeps slowly growing. The model is starting to memorize its 1 MB of text instead of learning general patterns. That's the signal to stop adding steps.</li>
+</LgList>
+
+## What it writes
+
+Same prompt, same random seed, three *temperatures*. Temperature divides the model's scores before sampling: below 1 the model sticks to its safest guesses, above 1 it takes more risks.
+
+**Temperature 0.5**, safe and a bit repetitive:
+
+```text
+ROMEO:
+The gracious lords, and the children hath let the law,
+Who state the prince is be he hath for the queen
+And this far the morning and a substate of the law.
+
+Second Servingman:
+What she will didst thou wilt not be not the strong?
+
+CLARENCE:
+How now a good wife?
+```
+
+**Temperature 0.8**, the sweet spot:
+
+```text
+ROMEO:
+The ground gods and cross these subting of there
+That stands strange that doing is lead the earth,
+And any well set the crown, like in such eyes.
+
+POLIXENES:
+He is my soul, speak be sin, with a good will,
+```
+
+**Temperature 1.2**, creative spelling:
+
+```text
+ROMEO:
+Tut, my good! hear more, Antis service, follior,
+Must sift wish will him perime in lehd him!
+and form hang, to command; I though'st lament,
+SeconD upon this section lastill.
+```
+
+A 1.8M-parameter model that started from random numbers an hour earlier learned on its own that a play has speaker names in capitals followed by a colon, verse lines of similar length, archaic words like "hath" and "didst", and character names that really appear in Shakespeare (Clarence, Polixenes, Clifford). It has no idea what any of it means. Meaning needs far more data and parameters, which is exactly why the practical track starts from a pretrained model.
+
+<HighlightBox>Performance trap: generating text was painfully slow while another training run was using all 20 cores. PyTorch starts as many threads as there are cores, and two processes doing that fight over the CPU. For a model this small, generation with one thread (OMP_NUM_THREADS=1) is fast and leaves the cores for training.</HighlightBox>
+
+## Would more steps help?
+
+{/* TODO: dropout 0.2 and context 256 comparison runs */}
 
 ## What's next
 

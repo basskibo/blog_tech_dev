@@ -8,6 +8,7 @@ import MdxComponents from '../../components/custom/MdxComponents'
 import PostView from '@/components/jagetic/PostView'
 import readingTime from 'reading-time'
 import { getSeries } from '@/lib/series'
+import LossChart from '@/components/jagetic/LossChart'
 
 const components = {
 	h1: MdxComponents.h1,
@@ -33,7 +34,8 @@ const components = {
 	Table: MdxComponents.table,
 	Disclosure: MdxComponents.Disclosure,
 	EmbeddedLink: MdxComponents.EmbeddedLink,
-	HighlightBox: MdxComponents.HighlightBox
+	HighlightBox: MdxComponents.HighlightBox,
+	LossChart
 }
 
 const PostDetails = ({ data, mdxSource, nextPost, series = null }) => {

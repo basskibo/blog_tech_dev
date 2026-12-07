@@ -505,3 +505,34 @@
 .gh-skeleton { display: flex; flex-direction: column; gap: 8px; }
 .gh-skeleton i { height: 12px; border-radius: 6px; background: var(--line); animation: bjFade 1s ease-in-out infinite alternate; }
 .gh-skeleton i:last-child { width: 60%; }
+
+/* LossChart: train vs validation loss. Colors validated for CVD separation on both surfaces. */
+[data-bjw] { --chart-1: #7c5cff; --chart-2: #0a9cc8; }
+[data-bjw][data-theme='light'] { --chart-1: #6a4cf0; --chart-2: #0a8fbf; }
+.bj-prose .loss-chart { margin: 32px 0; padding: 20px 20px 14px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); }
+.loss-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
+.loss-chart-title { font-weight: 700; color: var(--ink); font-size: 15px; }
+.loss-chart-legend { display: flex; gap: 16px; font-size: 13px; color: var(--mut); }
+.loss-chart-legend span, .loss-chart-tip span { display: inline-flex; align-items: center; gap: 6px; }
+.loss-chart i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.loss-chart i.is-train { background: var(--chart-1); }
+.loss-chart i.is-val { background: var(--chart-2); }
+.loss-chart-plot { position: relative; }
+.loss-chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.loss-chart .lc-grid { stroke: var(--line); stroke-width: 1; }
+.loss-chart .lc-baseline { stroke: var(--line2); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.loss-chart .lc-cross { stroke: var(--line2); stroke-width: 1; }
+.loss-chart .lc-tick { fill: var(--dim); font: 500 12px var(--f-mono); }
+.loss-chart .lc-axis { fill: var(--dim); font: 500 12px var(--f-sans); }
+.loss-chart .lc-end { fill: var(--ink); font: 600 12px var(--f-mono); }
+.loss-chart .lc-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.loss-chart .is-train.lc-line, .loss-chart .lc-dot.is-train { stroke: var(--chart-1); }
+.loss-chart .is-val.lc-line, .loss-chart .lc-dot.is-val { stroke: var(--chart-2); }
+.loss-chart .lc-dot { fill: var(--bg); stroke-width: 2.5; }
+.loss-chart-tip { position: absolute; top: 8px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--bg2, var(--bg)); border: 1px solid var(--line2); font: 500 12px var(--f-mono); color: var(--ink); white-space: nowrap; pointer-events: none; box-shadow: 0 12px 30px -12px rgba(0, 0, 0, .5); }
+.loss-chart-tip .t-gap { color: var(--mut); }
+.bj-prose .loss-chart-table { margin-top: 8px; font-size: 13px; }
+.bj-prose .loss-chart-table summary { cursor: pointer; color: var(--mut); }
+.bj-prose .loss-chart-table table { margin-top: 10px; width: 100%; border-collapse: collapse; font-family: var(--f-mono); }
+.bj-prose .loss-chart-table th, .bj-prose .loss-chart-table td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.bj-prose .loss-chart-table th:first-child, .bj-prose .loss-chart-table td:first-child { text-align: left; }
