@@ -9,9 +9,9 @@
             <link>https://jageticbojan.com</link>
         </image>
         <generator>RSS for Node</generator>
-        <lastBuildDate>Fri, 06 Nov 2026 14:22:00 GMT</lastBuildDate>
+        <lastBuildDate>Mon, 07 Dec 2026 11:39:20 GMT</lastBuildDate>
         <atom:link href="https://jageticbojan.com/rss.xml" rel="self" type="application/rss+xml"/>
-        <pubDate>Fri, 06 Nov 2026 14:22:00 GMT</pubDate>
+        <pubDate>Mon, 07 Dec 2026 11:39:20 GMT</pubDate>
         <copyright><![CDATA[All rights reserved 2026, © 2022 Bojan Jagetic]]></copyright>
         <item>
             <title><![CDATA[Automating Content Publishing: Building an MDX to Dev.to Converter Script]]></title>
@@ -54,6 +54,13 @@
             <link>https://jageticbojan.com/post/building-gameroom-part-2</link>
             <guid isPermaLink="false">https://jageticbojan.com/post/building-gameroom-part-2</guid>
             <pubDate>Fri, 06 Nov 2026 00:00:00 GMT</pubDate>
+        </item>
+        <item>
+            <title><![CDATA[Building JagiLLM, Part 1: The Plan, the Hardware and a CPU Reality Check]]></title>
+            <description><![CDATA[I'm building my own language model in public: a small GPT from scratch to learn how it works, then a fast coding assistant tuned to my own stack. Part 1 covers the plan, the setup and what a plain CPU can actually train.]]></description>
+            <link>https://jageticbojan.com/post/building-jagillm-1-plan-and-setup</link>
+            <guid isPermaLink="false">https://jageticbojan.com/post/building-jagillm-1-plan-and-setup</guid>
+            <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
         </item>
         <item>
             <title><![CDATA[Building a resilient Node.js application | Part 1]]></title>
