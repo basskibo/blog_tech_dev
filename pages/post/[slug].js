@@ -7,6 +7,7 @@ import matter from 'gray-matter'
 import MdxComponents from '../../components/custom/MdxComponents'
 import PostView from '@/components/jagetic/PostView'
 import readingTime from 'reading-time'
+import { getSeries } from '@/lib/series'
 
 const components = {
 	h1: MdxComponents.h1,
@@ -35,9 +36,9 @@ const components = {
 	HighlightBox: MdxComponents.HighlightBox
 }
 
-const PostDetails = ({ data, mdxSource, nextPost }) => {
+const PostDetails = ({ data, mdxSource, nextPost, series = null }) => {
 	return (
-		<PostView data={data} nextPost={nextPost}>
+		<PostView data={data} nextPost={nextPost} series={series}>
 			<MDXRemote {...mdxSource} components={{ ...components }} lazy />
 		</PostView>
 	)
@@ -64,7 +65,10 @@ export const getStaticProps = async ({ params: { slug } }) => {
 	}).filter((post) => !post.inPreparation)
 	siblings.sort((a, b) => new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0))
 	const index = siblings.findIndex((post) => post.slug === slug)
-	const next = siblings[index + 1] || siblings[0]
+	const series = getSeries(siblings, slug)
+	// Inside a series, "Read next" is the next part; after the last part it falls back to the newest-first order.
+	const seriesNext = series && series.next && siblings.find((post) => post.slug === series.next.slug)
+	const next = seriesNext || siblings[index + 1] || siblings[0]
 	const nextPost = next && next.slug !== slug
 		? { slug: next.slug, title: next.title, excerpt: next.excerpt || '', tags: next.tags || [], featuredImage: next.featuredImage || '' }
 		: null
@@ -73,7 +77,8 @@ export const getStaticProps = async ({ params: { slug } }) => {
 		props: {
 			data,
 			mdxSource,
-			nextPost
+			nextPost,
+			series
 		}
 	}
 }

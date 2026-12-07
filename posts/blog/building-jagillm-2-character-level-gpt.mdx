@@ -1,0 +1,146 @@
+---
+title: "Building JagiLLM, Part 2: A Character-Level GPT From Scratch"
+publishedAt: "2026-12-08"
+excerpt: "A tiny GPT that learns to write Shakespeare one character at a time, with every line of the Transformer written by hand in PyTorch, plus the four tests that catch the classic mistakes."
+tags: [{ slug: "ai", name: "ai" }, { slug: "python", name: "python" }]
+series: { slug: "building-jagillm", name: "Building JagiLLM", part: 2 }
+inPreparation: true
+---
+
+## The goal
+
+The smallest model that still has every moving part of a real LLM: a tokenizer, a Transformer, a training loop with validation and checkpoints, and text generation. Characters instead of words keep the tokenizer trivial, so all the attention goes to the model.
+
+The dataset is <Link href="https://github.com/karpathy/char-rnn">tinyshakespeare</Link>: 1.1 MB of Shakespeare's plays in one text file. Small enough to train on a CPU in under an hour.
+
+```bash
+mkdir -p data/tinyshakespeare
+curl -sSfL -o data/tinyshakespeare/input.txt \
+  https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt
+```
+
+The code lives in `ml/charlm/` in the <Link href="https://github.com/basskibo/jagillm">repo</Link>: `data.py`, `model.py`, `train.py`, `generate.py`. Below are the parts that matter.
+
+## Step 1: characters to numbers
+
+A model only does math, so text becomes a list of integers. For characters that's a lookup table: every distinct character in the file gets an id. Shakespeare uses 65 of them.
+
+```python
+class CharTokenizer:
+    def __init__(self, text):
+        self.chars = sorted(set(text))
+        self.stoi = {c: i for i, c in enumerate(self.chars)}
+
+    def encode(self, s):
+        return [self.stoi[c] for c in s]
+
+    def decode(self, ids):
+        return "".join(self.chars[i] for i in ids)
+```
+
+The first 90% of the file is for training, the last 10% for validation. Split by position, not randomly: random lines would leak near-identical context into validation and make the model look better than it is.
+
+## Step 2: training examples
+
+Take a random window of 129 characters. The input is the first 128, the target is the same window shifted by one:
+
+```python
+x = ids[s : s + ctx]          # "First Citize"
+y = ids[s + 1 : s + ctx + 1]  # "irst Citizen"
+```
+
+At every position `i` the model must predict `y[i]` having seen only `x[0..i]`. One window therefore gives 128 training examples at once. That only works if position `i` can't peek at position `i + 1`, which is what the causal mask in attention is for.
+
+## Step 3: the model
+
+The shape of the whole thing:
+
+```text
+ids (B,T) -> token embedding + position embedding -> 4 x Block -> LayerNorm -> Linear -> logits (B,T,65)
+```
+
+`B` is batch size, `T` sequence length. The logits are 65 scores per position, one per possible next character.
+
+### Attention, the part everyone talks about
+
+Each position produces three vectors from its current representation:
+
+<SmList>
+<li>**Query**: what am I looking for?</li>
+<li>**Key**: what do I contain?</li>
+<li>**Value**: what do I hand over if someone picks me?</li>
+</SmList>
+
+Score every query against every key, hide the future, turn the scores into weights with softmax, and take the weighted mix of values:
+
+```python
+q, k, v = self.qkv(x).split(C, dim=2)
+q, k, v = (t.view(B, T, heads, hd).transpose(1, 2) for t in (q, k, v))
+
+att = (q @ k.transpose(-2, -1)) / math.sqrt(hd)           # (B, heads, T, T)
+att = att.masked_fill(~self.mask[:T, :T], float("-inf"))  # no peeking at the future
+att = F.softmax(att, dim=-1)                              # each row sums to 1
+y = att @ v
+```
+
+Two details that matter:
+
+<LgList>
+<li>**Dividing by sqrt(hd).** Dot products grow with vector size. Without the scaling, softmax becomes almost one-hot and gradients vanish.</li>
+<li>**-inf, not 0.** The mask sets future scores to minus infinity, so after softmax their weight is exactly zero.</li>
+</LgList>
+
+Multiple *heads* run this in parallel on smaller slices of the vector, so one head can track, say, "am I inside a word" while another tracks "who is speaking".
+
+### The block
+
+```python
+x = x + self.attn(self.ln1(x))  # gather information from earlier positions
+x = x + self.mlp(self.ln2(x))   # process it, each position on its own
+```
+
+The `x +` is the residual connection: gradients flow straight through it, which is what makes deep stacks trainable. Normalizing *before* each sub-layer (pre-norm) keeps training stable.
+
+The configuration: 4 layers, 192 wide, 4 heads, context of 128 characters, **1.8M parameters**.
+
+## Step 4: training
+
+```python
+for step in range(steps):
+    x, y = get_batch(train_ids, batch_size, ctx)
+    _, loss = model(x, y)                          # forward: how wrong are we?
+    opt.zero_grad(set_to_none=True)
+    loss.backward()                                # backward: gradient of every weight
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    opt.step()                                     # nudge every weight
+```
+
+The loss is cross-entropy: minus the log of the probability the model gave to the correct next character. An untrained model spreads probability evenly over 65 characters, so its loss starts at ln(65) ≈ 4.17. If your starting loss is far from that, something is wrong before training even begins.
+
+Around this loop:
+
+<LgList>
+<li>**AdamW** as the optimizer, with a learning rate that warms up for 100 steps and then decays along a cosine curve.</li>
+<li>**Gradient clipping**, so one bad batch can't wreck the weights.</li>
+<li>**Validation loss** every 250 steps on text the model never trains on. Train loss falling while validation loss rises means the model is memorizing.</li>
+<li>**Checkpoints**: the best model by validation loss is saved, and `--resume` continues from it.</li>
+</LgList>
+
+## Step 5: tests before training
+
+Four tests caught real or classic bugs before I spent an hour training:
+
+<LgNumberList>
+<li>**Causal mask.** Change the token at position 10. The outputs at positions 0 to 9 must not change. If they do, the model can read the answer during training: amazing loss, garbage generation.</li>
+<li>**Hand-written attention equals PyTorch's built-in** `F.scaled_dot_product_attention`. Same inputs, same outputs.</li>
+<li>**Starting loss is about ln(vocab).** My first version of this test used the input as the target and failed: with tied weights, predicting the current token is easier than chance. Random targets fixed the test.</li>
+<li>**Overfit one batch.** A working model must be able to memorize two sequences almost perfectly. If it can't, something is wired wrong.</li>
+</LgNumberList>
+
+## Results
+
+{/* TODO: fill in from artifacts/charlm/log.csv and generated samples once the run finishes */}
+
+## What's next
+
+Characters are a terrible unit for real language: words are long sequences, and the model wastes capacity learning to spell. Part 3 trains a BPE tokenizer, which works on common chunks of words, and upgrades the model to the pieces current LLMs use: RoPE, RMSNorm and SwiGLU.

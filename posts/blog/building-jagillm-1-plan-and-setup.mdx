@@ -1,0 +1,114 @@
+---
+title: "Building JagiLLM, Part 1: The Plan, the Hardware and a CPU Reality Check"
+publishedAt: "2026-12-07"
+excerpt: "I'm building my own language model in public: a small GPT from scratch to learn how it works, then a fast coding assistant tuned to my own stack. Part 1 covers the plan, the setup and what a plain CPU can actually train."
+tags: [{ slug: "ai", name: "ai" }, { slug: "python", name: "python" }]
+series: { slug: "building-jagillm", name: "Building JagiLLM", part: 1 }
+inPreparation: false
+---
+
+## Why build my own LLM?
+
+I use LLMs every day, but I don't really know what happens between the prompt and the answer. So I'm building one, step by step, and writing down every step so you can follow along and do the same.
+
+The project is called **JagiLLM** and it has two separate tracks:
+
+<LgNumberList>
+<li>**Learn it from scratch.** A small GPT-style model (a few million parameters) written by hand in PyTorch, trained on my own machine. It will never be useful as an assistant. The point is to understand every piece: tokenizer, attention, training loop, sampling.</li>
+<li>**Build something useful.** A coding assistant that is excellent at *my* daily work (TypeScript with NestJS, React, Capacitor and Electron; Unity C#; Kotlin) and fast enough that I never wait on a simple answer. This one starts from an existing open-weight model, because training a useful coding model from zero costs millions.</li>
+</LgNumberList>
+
+Keeping the two tracks apart is the most important decision in the plan. The first one is for understanding, the second one is for results.
+
+## What a language model actually does
+
+Strip away the hype and a language model plays one game: **given some text, guess the next piece**.
+
+```text
+"Hello wor"  ->  "l"
+"Hello worl" ->  "d"
+```
+
+Do that well enough, one piece at a time, and you get sentences, answers and code. The model itself is a big pile of numbers (the *parameters*). They start random, so the first guesses are random too. *Training* means showing the model real text, measuring how wrong each guess was, and nudging every number a tiny bit in the direction that would have made the guess better. Millions of times.
+
+That's the whole idea. The rest of this series is about doing it properly.
+
+## The plan
+
+<Table header={['Step', 'What', 'Why']} content={[
+['1', 'Environment + CPU benchmark', 'know what the hardware can do before planning anything'],
+['2', 'Character-level GPT', 'smallest model that shows every moving part'],
+['3', 'BPE tokenizer + modern Transformer', 'RoPE, RMSNorm, SwiGLU, like current models'],
+['4', 'Evaluation set from my real work', 'measure before improving anything'],
+['5', 'Pick a fast open-weight model + RAG over my repos', 'project knowledge without training'],
+['6', 'LoRA fine-tuning on a rented GPU', 'only where the evaluation shows a gap']
+]} />
+
+One rule for the practical track: **evaluation comes first.** Without a fixed test set of real tasks, "it feels better" is all you have.
+
+## The hardware: no GPU
+
+My machine is a Lenovo ThinkCentre M70q Gen 6: Intel Core Ultra 7 265T (20 cores), 30 GB RAM, integrated graphics, Ubuntu. No NVIDIA card, so no CUDA.
+
+That's fine for learning. Small models train on a CPU, and when something needs real GPU power I'll rent one by the hour instead of buying one. I won't buy hardware until benchmarks show I need it.
+
+<HighlightBox>Before installing anything, check free disk space. Mine was at 96%. ML work eats disk fast: the Python environment alone is about 1 GB, and datasets and checkpoints come on top.</HighlightBox>
+
+## Setting up the environment
+
+Ubuntu 26.04 ships Python 3.14, but ML libraries usually trail the newest Python by a while, so I used 3.12:
+
+```bash
+mkdir -p ~/xProjects/jagillm && cd ~/xProjects/jagillm && git init
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install numpy pytest
+```
+
+The `--index-url .../whl/cpu` part matters. A plain `pip install torch` can pull several GB of NVIDIA CUDA libraries that are useless without an NVIDIA GPU. The CPU build is about 1 GB installed.
+
+A quick check that PyTorch works and that autograd (automatic gradients, the thing that makes training possible) does what it should:
+
+```python
+import torch
+
+print(torch.__version__, torch.get_num_threads())
+
+# d/dx of sum(x^2) is 2x
+x = torch.tensor([1.0, 2.0, 3.0], requires_grad=True)
+(x ** 2).sum().backward()
+print(x.grad)  # tensor([2., 4., 6.])
+```
+
+I also keep a `.gitignore` from day one that excludes `data/`, `artifacts/`, `*.pt`, `*.safetensors` and `.env`. Model weights and datasets never go into git.
+
+## The reality check: a CPU benchmark
+
+Before planning training runs I wanted real numbers. The benchmark script builds a model with the planned shape (6 layers, 512 wide, 16k vocabulary, about 27M parameters) and times full training steps: forward pass, backward pass, optimizer update.
+
+<Table header={['Measurement', 'Result']} content={[
+['Matrix multiply, float32', '~1.07 TFLOP/s'],
+['Matrix multiply, bfloat16', '~0.79 TFLOP/s (slower, so stay on float32)'],
+['Full training step, 27M model', '~950 tokens/s'],
+['Same with 8 or 12 threads', 'slower, so all 20 threads it is']
+]} />
+
+A handy rule: training costs about **6 × parameters × tokens** floating-point operations. Turning tokens/s into hours:
+
+<Table header={['Training tokens', 'Time on this CPU']} content={[
+['1M (smoke test)', '~20 minutes'],
+['50M (first real run)', '~15 hours'],
+['500M', '~6 days (cloud GPU territory)']
+]} />
+
+So: a 27M-parameter model is trainable here overnight, but not much more. The full training step also reached only about 15% of the raw matrix-multiply speed, so there's something to profile later.
+
+<HighlightBox>Bug I hit on the first run: the starting loss was 67. For an untrained model it should be close to ln(vocabulary size), about 9.7 here. The cause was PyTorch's default embedding initialization combined with weight tying (using the same matrix for input and output). Initializing weights with a small standard deviation (0.02, like GPT-2) fixed it. Checking the starting loss is the cheapest sanity check in deep learning.</HighlightBox>
+
+## What's next
+
+In Part 2 we build the first real model: a tiny GPT that learns to write Shakespeare one character at a time, with every line of the Transformer written by hand.
+
+The code for the whole series is on GitHub: <Link href="https://github.com/basskibo/jagillm">basskibo/jagillm</Link>.

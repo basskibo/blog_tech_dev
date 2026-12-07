@@ -366,6 +366,31 @@
 .next-post-go svg { width: 16px; height: 16px; transition: transform .25s var(--ease); }
 .next-post:hover .next-post-go svg { transform: translateX(4px); }
 
+/* Post series: box at the top of the article, previous/next part at the end. */
+.bj-prose .series-box { margin: 0 0 40px; padding: 22px 24px; border-radius: 22px; background: var(--card); border: 1px solid var(--line2); }
+.bj-prose .series-box p { margin: 0; }
+.bj-prose .series-label { font: 600 12px var(--f-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--accT); }
+.bj-prose .series-name { margin-top: 4px !important; font: 800 20px/1.2 var(--f-sans); letter-spacing: -.02em; color: var(--ink); }
+.bj-prose .series-parts { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--line2); }
+.bj-prose .series-parts li { margin: 0; padding: 0; }
+.bj-prose .series-parts li::before { content: none; }
+.bj-prose .series-parts a, .bj-prose .series-parts span { display: block; padding: 6px 0 6px 14px; margin-left: -1px; border-left: 2px solid transparent; font-size: 15px; line-height: 1.4; color: var(--mut); text-decoration: none; }
+.bj-prose .series-parts a:hover { color: var(--ink); }
+.bj-prose .series-parts span[aria-current='page'] { color: var(--ink); font-weight: 600; border-left-color: var(--violet); }
+.bj-prose .series-parts b { font-family: var(--f-mono); font-weight: 600; margin-right: 4px; }
+.bj-prose .series-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 56px; }
+.bj-prose .series-pager-link { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); text-decoration: none; transition: border-color .25s, transform .3s var(--ease); }
+.bj-prose .series-pager-link:hover { border-color: var(--line2); transform: translateY(-2px); }
+.bj-prose .series-pager-link.is-next { text-align: right; grid-column: 2; }
+.bj-prose .series-pager-link small { display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--f-mono); color: var(--accT); }
+.bj-prose .series-pager-link.is-next small { justify-content: flex-end; }
+.bj-prose .series-pager-link small svg { width: 14px; height: 14px; }
+.bj-prose .series-pager-link span { font-weight: 700; color: var(--ink); line-height: 1.3; }
+@media (max-width: 640px) {
+	.bj-prose .series-pager { grid-template-columns: 1fr; }
+	.bj-prose .series-pager-link.is-next { grid-column: 1; }
+}
+
 /* About ------------------------------------------------------------------ */
 
 .about { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: clamp(32px, 6vw, 88px); align-items: start; }

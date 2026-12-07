@@ -69,3 +69,38 @@ describe('nextPost edge cases', () => {
 		expect(props.nextPost.slug).toBe('live')
 	})
 })
+
+describe('nextPost inside a series', () => {
+	function useFakeSeries (posts) {
+		const byFile = Object.fromEntries(posts.map((p) => [`${p.slug}.mdx`, p]))
+		vi.spyOn(fs, 'readdirSync').mockReturnValue(Object.keys(byFile))
+		vi.spyOn(fs, 'readFileSync').mockImplementation((file) => {
+			const p = byFile[String(file).split(/[\\/]/).pop()]
+			if (!p) throw new Error(`ENOENT ${file}`)
+			const lines = [`title: "${p.slug}"`, `publishedAt: "${p.publishedAt}"`]
+			if (p.part) lines.push(`series: { slug: "s", name: "S", part: ${p.part} }`)
+			return `---\n${lines.join('\n')}\n---\nbody`
+		})
+	}
+
+	it('points to the next part, not the next post by date', async () => {
+		useFakeSeries([
+			{ slug: 'part-1', publishedAt: '2026-01-01', part: 1 },
+			{ slug: 'part-2', publishedAt: '2026-01-08', part: 2 },
+			{ slug: 'unrelated', publishedAt: '2025-12-01' }
+		])
+		const { props } = await getStaticProps({ params: { slug: 'part-1' } })
+		expect(props.nextPost.slug).toBe('part-2')
+		expect(props.series.parts.map((p) => p.slug)).toEqual(['part-1', 'part-2'])
+		expect(props.series.index).toBe(0)
+	})
+
+	it('has series null for a post outside a series', async () => {
+		useFakeSeries([
+			{ slug: 'part-1', publishedAt: '2026-01-01', part: 1 },
+			{ slug: 'unrelated', publishedAt: '2025-12-01' }
+		])
+		const { props } = await getStaticProps({ params: { slug: 'unrelated' } })
+		expect(props.series).toBeNull()
+	})
+})

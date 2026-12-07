@@ -24,6 +24,7 @@ for (const root of roots) collect(root, files)
 
 const errors = []
 const slugs = new Map()
+const seriesParts = new Map()
 
 for (const file of files) {
 	const raw = fs.readFileSync(file, 'utf8')
@@ -44,6 +45,17 @@ for (const file of files) {
 
 	if (typeof data.publishedAt === 'string' && Number.isNaN(Date.parse(data.publishedAt))) {
 		errors.push(`${file}: publishedAt is not a date (${data.publishedAt})`)
+	}
+
+	if (data.series !== undefined) {
+		const s = data.series
+		if (!s || typeof s.slug !== 'string' || typeof s.name !== 'string' || !Number.isInteger(s.part) || s.part < 1) {
+			errors.push(`${file}: series needs { slug: string, name: string, part: integer >= 1 }`)
+		} else {
+			const key = `${s.slug}#${s.part}`
+			if (seriesParts.has(key)) errors.push(`${file}: series "${s.slug}" part ${s.part} also in ${seriesParts.get(key)}`)
+			else seriesParts.set(key, file)
+		}
 	}
 
 	const slug = path.basename(file).replace(/\.(md|mdx)$/, '')

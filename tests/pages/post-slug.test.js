@@ -34,10 +34,10 @@ describe('pages/post/[slug] getStaticPaths', () => {
 })
 
 describe('pages/post/[slug] getStaticProps', () => {
-	it('returns data, mdxSource and nextPost', async () => {
+	it('returns data, mdxSource, nextPost and series', async () => {
 		const slug = published[0].slug
 		const { props } = await getStaticProps({ params: { slug } })
-		expect(Object.keys(props).sort()).toEqual(['data', 'mdxSource', 'nextPost'])
+		expect(Object.keys(props).sort()).toEqual(['data', 'mdxSource', 'nextPost', 'series'])
 		expect(props.data.slug).toBe(slug)
 		expect(props.data.title).toBe(published[0].title)
 		expect(props.data.read).toMatch(/^\d+ min read$/)
@@ -68,13 +68,15 @@ describe('pages/post/[slug] getStaticProps', () => {
 		expect(props.nextPost.slug).toBe(published[0].slug)
 	})
 
-	it('walks the whole chain newest → oldest without ever pointing to itself or a draft', async () => {
+	it('walks the whole chain newest → oldest (series parts → next part) without ever pointing to itself or a draft', async () => {
 		const draftSlugs = new Set(drafts.map((d) => d.slug))
 		for (let i = 0; i < published.length; i++) {
 			const { props } = await getStaticProps({ params: { slug: published[i].slug } })
 			expect(props.nextPost.slug, published[i].slug).not.toBe(published[i].slug)
 			expect(draftSlugs.has(props.nextPost.slug)).toBe(false)
-			expect(props.nextPost.slug).toBe(published[(i + 1) % published.length].slug)
+			// A series part that has a following part points there instead (tested in post-slug-nextpost).
+			if (props.series && props.series.next) expect(props.nextPost.slug).toBe(props.series.next.slug)
+			else expect(props.nextPost.slug).toBe(published[(i + 1) % published.length].slug)
 		}
 	})
 

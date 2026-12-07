@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Link2 } from 'lucide-react'
 import { SiGithub, SiLinkedin, SiX } from 'react-icons/si'
 import { canOptimize } from '../home/LatestPosts'
 import { estimateRead, formatDate, tagName } from './format'
+import { SeriesBox, SeriesPager } from './SeriesNav'
 
 function Cover ({ src, sizes, priority }) {
 	if (!src) return null
@@ -60,7 +61,7 @@ function useProgress (ref) {
 	return pct
 }
 
-export default function PostView ({ data, nextPost, backHref = '/routes/blog', backLabel = 'All posts', children }) {
+export default function PostView ({ data, nextPost, series = null, backHref = '/routes/blog', backLabel = 'All posts', children }) {
 	const [toast, setToast] = useState('')
 	const [url, setUrl] = useState('')
 	const article = useRef(null)
@@ -109,7 +110,9 @@ export default function PostView ({ data, nextPost, backHref = '/routes/blog', b
 
 			<div className="post-body">
 				<article id="jag-article" className="bj-prose" ref={article}>
+					<SeriesBox series={series} />
 					{children}
+					<SeriesPager series={series} />
 				</article>
 
 				<aside className="post-aside" aria-label="On this page">
@@ -157,7 +160,9 @@ export default function PostView ({ data, nextPost, backHref = '/routes/blog', b
 					<Link href={`/post/${nextPost.slug}`} className="next-post">
 						<span className="next-post-img"><Cover src={nextPost.featuredImage} sizes="(max-width: 900px) 100vw, 560px" /></span>
 						<span className="next-post-body">
-							<span className="next-post-label">Read next</span>
+							<span className="next-post-label">
+								{series && series.next && series.next.slug === nextPost.slug ? `Next in the series · Part ${series.index + 2}` : 'Read next'}
+							</span>
 							<span className="next-post-title">{nextPost.title}</span>
 							{nextPost.excerpt && <span className="next-post-excerpt">{nextPost.excerpt}</span>}
 							<span className="next-post-go">Read the post <ArrowRight aria-hidden="true" /></span>
