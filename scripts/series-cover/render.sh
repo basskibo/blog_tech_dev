@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Render a series cover to PNG: render.sh <cover-key> <out.png>
-# Example: ./scripts/series-cover/render.sh jagillm-2 public/images/blog/building-jagillm-2.png
+# Example: ./scripts/series-cover/render.sh jagillm-3 public/images/blog/building-jagillm-3-cover.png
 set -euo pipefail
 key=$1; out=$2
 dir=$(cd "$(dirname "$0")" && pwd)
