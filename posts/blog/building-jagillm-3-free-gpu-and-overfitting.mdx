@@ -1,7 +1,7 @@
 ---
-title: "Building JagiLLM, Part 3: A Free GPU and a Model That Memorises"
+title: "Building JagiLLM, Part 3: A Free GPU and a Model That Memorizes"
 publishedAt: "2026-12-08"
-excerpt: "A six times bigger model would take 11 hours on my CPU. A free Kaggle T4 did it in 15.5 minutes, reached the best validation loss of the series, and then spent the rest of the run memorising Shakespeare. Mixed precision, early stopping and what the curve taught me."
+excerpt: "A six times bigger model would take 11 hours on my CPU. A free Kaggle T4 did it in 15.5 minutes, reached the best validation loss of the series, and then spent the rest of the run memorizing Shakespeare. Mixed precision, early stopping and what the curve taught me."
 featuredImage: "https://www.jageticbojan.com/images/blog/building-jagillm-3-cover.png"
 tags: [{ slug: "ai", name: "ai" }, { slug: "python", name: "python" }]
 series: { slug: "building-jagillm", name: "Building JagiLLM", part: 3 }
@@ -106,7 +106,7 @@ Eleven hours became a quarter of an hour, for free. And the bigger model reached
 <LgList>
 <li>**Steps 0 to 2,000: faster learning.** The big model is at 1.54 after 1,000 steps; the small one was at 1.71. More capacity, more learned per step.</li>
 <li>**Step 2,000: the peak.** Validation loss 1.457.</li>
-<li>**Steps 2,000 to 5,000: memorising.** Train loss keeps falling, to 0.617. Validation loss climbs back to 1.705. The gap ends at +1.09, against +0.21 for the small model.</li>
+<li>**Steps 2,000 to 5,000: memorizing.** Train loss keeps falling, to 0.617. Validation loss climbs back to 1.705. The gap ends at +1.09, against +0.21 for the small model.</li>
 </LgList>
 
 A train loss of 0.62 per character means the model predicts the training text far better than any reader of Shakespeare could. It isn't learning English any more, it is learning *this file*. The best-val checkpoint saved the step-2,000 weights, so the result is fine, but 60% of the run was wasted GPU time.
@@ -153,7 +153,7 @@ The `big` preset now has it on by default with patience 4, which is 1,000 steps 
 
 <LgNumberList>
 <li>**A free T4 is plenty for this stage.** 45x the CPU, no cost, and background runs. The only catches were the phone verification and float16.</li>
-<li>**Bigger model, faster learning, faster memorising.** 1 MB of text is about 2.5 passes over the data by step 2,000. After that the model has seen everything and starts storing it instead of generalising.</li>
+<li>**Bigger model, faster learning, faster memorizing.** 1 MB of text is about 2.5 passes over the data by step 2,000. After that the model has seen everything and starts storing it instead of generalizing.</li>
 <li>**The limit is now the data.** More dropout or a smaller model would only trade one problem for another. The real fixes are more text and a better unit than characters, so the model stops spending capacity on spelling.</li>
 </LgNumberList>
 

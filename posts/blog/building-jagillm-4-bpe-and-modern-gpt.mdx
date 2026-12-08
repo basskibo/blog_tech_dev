@@ -10,7 +10,7 @@ inPreparation: true
 
 ## Two problems, two fixes
 
-Part 3 ended with a model that memorised 1 MB of Shakespeare after two and a half passes. Two things were holding it back:
+Part 3 ended with a model that memorized 1 MB of Shakespeare after two and a half passes. Two things were holding it back:
 
 <LgList>
 <li>**Too little data.** Fix: a dataset 2,000 times bigger.</li>
@@ -153,7 +153,7 @@ The hidden size is 8/3 of the width instead of 4x, so the parameter count stays 
 
 Same free T4 as in Part 3, same float16 plus GradScaler.
 
-<Table header={['', 'Run']} content={[
+<Table header={['Setting', 'Value']} content={[
 ['Model', 'preset base: 8 layers x 512, 8 heads, context 512 tokens, 27.8M params'],
 ['Data', '200M tokens = 12,207 steps x 16,384 tokens (0.37 epochs)'],
 ['Optimizer', 'AdamW, lr 8e-4, 1,000 warm-up steps, cosine decay'],
@@ -167,7 +167,7 @@ Honest note: the run first waited about three hours in Kaggle's queue for a free
 
 <LgList>
 <li>**Validation loss 8.44 to 1.2506.** It starts at ln(4096) ≈ 8.32, random guessing over 4,096 tokens, as it should.</li>
-<li>**Train 1.2533, validation 1.2506: the gap is zero.** Compare the +1.09 of Part 3. With 0.37 epochs, every story is seen at most once, so there is nothing to memorise. Validation text is just more text the model hasn't seen yet, like all the training text.</li>
+<li>**Train 1.2533, validation 1.2506: the gap is zero.** Compare the +1.09 of Part 3. With 0.37 epochs, every story is seen at most once, so there is nothing to memorize. Validation text is just more text the model hasn't seen yet, like all the training text.</li>
 <li>**Still improving at the end.** The last 500 steps gained another 0.004. The full dataset is 543M tokens, so a longer run would help.</li>
 </LgList>
 
