@@ -1,0 +1,226 @@
+---
+title: "Building JagiLLM, Part 4: BPE and a Modern GPT That Writes Stories"
+publishedAt: "2026-12-08"
+excerpt: "A byte-level BPE tokenizer written from scratch, 2.2 GB of children's stories streamed into a memory-mapped token file, and a 27.8M-parameter GPT with RoPE, RMSNorm and SwiGLU. After 84 minutes on a free T4 it writes short stories with a beginning, a middle and an end."
+featuredImage: "https://www.jageticbojan.com/images/blog/building-jagillm-4-cover.png"
+tags: [{ slug: "ai", name: "ai" }, { slug: "python", name: "python" }]
+series: { slug: "building-jagillm", name: "Building JagiLLM", part: 4 }
+inPreparation: true
+---
+
+## Two problems, two fixes
+
+Part 3 ended with a model that memorised 1 MB of Shakespeare after two and a half passes. Two things were holding it back:
+
+<LgList>
+<li>**Too little data.** Fix: a dataset 2,000 times bigger.</li>
+<li>**Characters are a poor unit.** "the" costs three predictions, and the model spends capacity learning to spell. Fix: a tokenizer that works on common chunks of words.</li>
+</LgList>
+
+And while everything changes anyway, the model gets the building blocks of current open models.
+
+## Step 1: a BPE tokenizer from scratch
+
+BPE (byte pair encoding) is the tokenizer family behind GPT-2, GPT-4 and Llama. It learns its vocabulary from the data:
+
+<LgNumberList>
+<li>Start from raw bytes. Any text in UTF-8 is a list of numbers from 0 to 255, so the vocabulary starts at 256 and nothing is ever "unknown", not even emoji.</li>
+<li>Count every pair of neighbouring tokens in the training text.</li>
+<li>The most frequent pair becomes a new token (256, 257, ...) and is replaced everywhere.</li>
+<li>Repeat until the vocabulary has the size you want.</li>
+</LgNumberList>
+
+The core of the training loop in `ml/tokenizer/bpe.py`:
+
+```python
+chunks = Counter(self._pattern.findall(text))           # split into words first
+words = [(list(c.encode("utf-8")), freq) for c, freq in chunks.items()]
+
+for new_id in range(256, vocab_size):
+    pairs = Counter()
+    for ids, freq in words:
+        for a, b in zip(ids, ids[1:]):
+            pairs[(a, b)] += freq
+    best = max(pairs, key=lambda p: (pairs[p], -p[0], -p[1]))  # ties: deterministic
+    self.merges[best] = new_id
+    self.vocab[new_id] = self.vocab[best[0]] + self.vocab[best[1]]
+    words = [(merge(ids, best, new_id), freq) for ids, freq in words]
+```
+
+Details that make it a real tokenizer instead of a toy:
+
+<LgList>
+<li>**Split into words first, with GPT-4's regex.** Merges never cross word boundaries. Otherwise you get tokens like "dog." and "dog!" instead of "dog" plus ".".</li>
+<li>**Count each distinct word once, with its frequency.** Shakespeare has about a million characters but only about 25,000 distinct words, so pair counting gets roughly 40x cheaper.</li>
+<li>**Encoding replays the merges in the order they were learned.** Plus a cache per word, since the same words come up again and again.</li>
+<li>**A special token, `<|endoftext|>`,** marks where one document ends. It is only ever matched literally, never produced by merging.</li>
+<li>**Save and load as JSON**: the list of merges in order is the whole tokenizer.</li>
+</LgList>
+
+On Shakespeare, measured on the last 10% of the text that the tokenizer never saw:
+
+<Table header={['Vocabulary', 'Chars per token', 'Training time']} content={[
+['512', '1.99', '4.6 s'],
+['1,024', '2.44', '12.8 s'],
+['2,048', '2.81', '27.1 s']
+]} />
+
+Higher is better: every token carries more text, so the model sees more per context window and per training step. The first merges are exactly what you'd guess for English: `' t'`, `'he'`, `' a'`, `'ou'`. At 2,048, the longest learned tokens include `'NORTHUMBERLAND'`, `' Bolingbroke'` and `' therefore'`. The tokenizer learned the cast list.
+
+## Step 2: a bigger dataset
+
+<Link href="https://huggingface.co/datasets/roneneldan/TinyStories">TinyStories</Link> (V2, license CDLA-Sharing-1.0) is 2.2 GB of short children's stories, 2.72 million of them, written with a small vocabulary on purpose. It was made to show that small models can learn coherent English if the language is simple enough. That's exactly my situation.
+
+I trained a 4,096-token tokenizer on the first 20M characters: 47 seconds, 0.7 GB of RAM at peak, **4.07 characters per token** on the validation file. The longest tokens show the genre: `' uncomfortable'`, `' compassionate'`, `' caterpillar'`.
+
+### Mistake 1: loading 2.2 GB as one string
+
+My first tokenizer run used the whole file and got killed with exit code 137: out of memory. It read all 2.2 GB into one Python string, then sliced off a training part and a held-out part, and in Python every slice is a new copy. The fixes:
+
+<LgList>
+<li>**The tokenizer reads only what it needs** (`f.read(max_chars)`). 20M characters are plenty to learn 4,096 merges.</li>
+<li>**Encoding streams the corpus** (`ml/data/prepare.py`): read 32M characters at a time, split on `<|endoftext|>`, carry a half-cut story over to the next piece, encode batches of stories in parallel worker processes.</li>
+<li>**Token ids go into a flat binary file** of uint16, 2 bytes per token, which works for any vocabulary under 65,536.</li>
+</LgList>
+
+Training reads random windows from that file through `np.memmap`, which only loads the pages it touches, so a 1 GB file costs almost no RAM:
+
+```python
+ids = np.memmap("data/tinystories/train.bin", dtype=np.uint16, mode="r")
+starts = gen.integers(0, len(ids) - ctx - 1, size=batch)
+chunk = torch.from_numpy(np.stack([ids[s : s + ctx + 1] for s in starts]).astype(np.int64))
+x, y = chunk[:, :-1], chunk[:, 1:]
+```
+
+Result: **543M training tokens** (1.09 GB on disk) and 5.5M validation tokens.
+
+### Mistake 2: .gitignore ate my package
+
+The first Kaggle run failed because the new `ml/data/` package wasn't in the repo. My `.gitignore` had a `data/` rule for the datasets, and that pattern matches a `data/` directory *anywhere*, including the new `ml/data/` package. It worked locally and never reached GitHub. The fix is one character: `/data/` only matches at the repo root.
+
+The notebook also kept going after the failure, because a failing `!command` in a notebook cell doesn't stop the next one. Each cell is now `%%bash` with `set -euo pipefail`, so the notebook stops at the first error instead of training on nothing.
+
+## Step 3: a modern GPT
+
+The Part 2 model is GPT-2 style. `ml/models/gpt.py` swaps in what the Llama family uses. Each change is small; together they are the standard recipe.
+
+### RMSNorm instead of LayerNorm
+
+LayerNorm subtracts the mean, divides by the standard deviation and adds a bias. RMSNorm only rescales the vector to a stable size. Cheaper, and works as well in practice.
+
+```python
+class RMSNorm(nn.Module):
+    def forward(self, x):
+        xf = x.float()  # in float32 even under float16: squaring small numbers underflows
+        return (xf * torch.rsqrt(xf.pow(2).mean(-1, keepdim=True) + self.eps)).type_as(x) * self.weight
+```
+
+### RoPE instead of a position table
+
+The Part 2 model learned one vector per position and added it to the input. RoPE (rotary position embeddings) instead *rotates* the query and key vectors by an angle proportional to the position. Each pair of numbers in the vector rotates at its own speed: the first pairs fast (local word order), the last ones slowly (long-range position).
+
+```python
+def apply_rope(x, cos, sin):
+    # rotate each consecutive pair (x0, x1) by the angle for its position
+    x0, x1 = x[..., 0::2], x[..., 1::2]
+    out = torch.stack((x0 * cos - x1 * sin, x0 * sin + x1 * cos), dim=-1)
+    return out.flatten(-2).type_as(x)
+```
+
+The elegant part: when a query rotated for position m meets a key rotated for position n, their dot product depends only on the *difference* m minus n. Attention sees "three tokens back", not "position 40". A test proves it: the score between positions 10 and 3 equals the score between 40 and 33, and differs from 10 and 9. Another test checks that rotation never changes a vector's length.
+
+### SwiGLU instead of a GELU MLP
+
+A gated feed-forward layer: one branch decides how much of the other branch passes through.
+
+```python
+gate, up = self.gate_up(x).chunk(2, dim=-1)
+return self.down(F.silu(gate) * up)
+```
+
+The hidden size is 8/3 of the width instead of 4x, so the parameter count stays the same as a classic MLP. Consistently a bit better for the same size.
+
+### And the rest
+
+<SmList>
+<li>**No biases** in linear layers.</li>
+<li>**Fused attention**: PyTorch's `scaled_dot_product_attention`. Part 2's test already proved my hand-written attention gives the same result.</li>
+<li>**Weight tying**: the output layer reuses the token embedding matrix.</li>
+<li>**Scaled init**: the layers that write into the residual stream start with weights shrunk by 1/sqrt(2 x layers), so the sum over many blocks doesn't grow with depth.</li>
+</SmList>
+
+## Step 4: training on Kaggle
+
+Same free T4 as in Part 3, same float16 plus GradScaler.
+
+<Table header={['', 'Run']} content={[
+['Model', 'preset base: 8 layers x 512, 8 heads, context 512 tokens, 27.8M params'],
+['Data', '200M tokens = 12,207 steps x 16,384 tokens (0.37 epochs)'],
+['Optimizer', 'AdamW, lr 8e-4, 1,000 warm-up steps, cosine decay'],
+['Speed', '~41,500 tokens/s on the T4'],
+['Time', '84 min of training (plus 4 min of data prep)']
+]} />
+
+Honest note: the run first waited about three hours in Kaggle's queue for a free GPU. Free has a price, it's just paid in time.
+
+<LossChart data={[[0, 8.4419, 8.4421],[500, 2.4675, 2.4536],[1000, 2.0123, 1.9963],[1500, 1.8084, 1.7923],[2000, 1.7009, 1.6864],[2500, 1.6326, 1.6182],[3000, 1.5836, 1.5722],[3500, 1.5466, 1.5334],[4000, 1.5162, 1.5041],[4500, 1.4847, 1.4742],[5000, 1.4594, 1.4479],[5500, 1.4343, 1.4240],[6000, 1.4125, 1.4041],[6500, 1.3947, 1.3850],[7000, 1.3756, 1.3662],[7500, 1.3561, 1.3491],[8000, 1.3381, 1.3318],[8500, 1.3235, 1.3177],[9000, 1.3089, 1.3036],[9500, 1.2958, 1.2898],[10000, 1.2842, 1.2800],[10500, 1.2740, 1.2696],[11000, 1.2665, 1.2633],[11500, 1.2599, 1.2558],[12000, 1.2554, 1.2525],[12206, 1.2533, 1.2506]]} baseline={8.32} baselineLabel="random guess, ln(4096)" />
+
+<LgList>
+<li>**Validation loss 8.44 to 1.2506.** It starts at ln(4096) ≈ 8.32, random guessing over 4,096 tokens, as it should.</li>
+<li>**Train 1.2533, validation 1.2506: the gap is zero.** Compare the +1.09 of Part 3. With 0.37 epochs, every story is seen at most once, so there is nothing to memorise. Validation text is just more text the model hasn't seen yet, like all the training text.</li>
+<li>**Still improving at the end.** The last 500 steps gained another 0.004. The full dataset is 543M tokens, so a longer run would help.</li>
+</LgList>
+
+These losses are per BPE token, about 4 characters each, on a different dataset. They are not comparable with the 1.46 per character of the Shakespeare runs.
+
+## Results: it writes stories
+
+Prompt "Once upon a time", temperature 0.8:
+
+```text
+Once upon a time, there was a boy named Tim. He had a big dream. He thought,
+"I want to do something crazy!" So, he decided to paint a picture.
+Tim painted a big sun. He saw a tree with happy flowers. The pictures were
+colorful and fun. He painted a tree with tree leaves. The tree looked very nice.
+Tim felt good!
+But then, something unexpected happened. The tree began to talk! The tree said,
+"Thank you for painting my tree. I am a magic tree." Tim was very surprised.
+He painted the tree every day and it became his friend. And they lived happily
+ever after.
+```
+
+Prompt "Tom and Lily went to the park. Lily saw a big dog and", temperature 0.7:
+
+```text
+Tom and Lily went to the park. Lily saw a big dog and pointed. "Look, Tom!
+A big dog!" she said. Tom looked and saw the dog too. They both laughed and
+waved to the dog. They played with the dog for a while. Then, they went home
+to tell their mom about their fun day.
+```
+
+Compared with the Shakespeare model, this is a different league. A beginning, a twist ("something unexpected happened"), an ending. Names stay consistent, dialogue is in quotes, sentences are grammatical. Another sample even ends with "The moral of the story is:", a TinyStories habit it picked up.
+
+The weak spots, honestly:
+
+<LgList>
+<li>**Odd word choices.** "Tom was a wealthy boy who had many toys", "We should delay playing near the garden". Real words, wrong register for a children's story.</li>
+<li>**Repetition.** "They saw many fun things, like big animals and fun things."</li>
+<li>**Logic that drifts.** In one story Lucy warns her brother, and her reply to his goodbye is "You're welcome".</li>
+</LgList>
+
+That's what 27.8M parameters and 200M tokens buy: fluent, simple, a little dreamy.
+
+## What I learned
+
+<LgNumberList>
+<li>**Data beats tricks.** Going from 1 MB to 2.2 GB removed overfitting entirely. No dropout, no early stopping needed.</li>
+<li>**The tokenizer is part of the model.** At 4 characters per token, a 512-token context holds a whole story, and the model doesn't spend capacity on spelling.</li>
+<li>**Big data needs streaming from the start.** Anything that loads the whole corpus into memory works on the test file and dies on the real one.</li>
+<li>**Make failures loud.** Both of this part's mistakes were silent until something far downstream broke.</li>
+</LgNumberList>
+
+## What's next
+
+This from-scratch track has done its job: I know what every part of an LLM does, and my own 27.8M model writes coherent stories. Next I switch to the practical track: an open-weight model and RAG over my own code.
+
+The code, notebooks and logs are on GitHub: <Link href="https://github.com/basskibo/jagillm">basskibo/jagillm</Link> (experiment `06-gpt-tinystories`).

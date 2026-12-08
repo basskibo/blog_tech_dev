@@ -1,0 +1,164 @@
+---
+title: "Building JagiLLM, Part 3: A Free GPU and a Model That Memorises"
+publishedAt: "2026-12-08"
+excerpt: "A six times bigger model would take 11 hours on my CPU. A free Kaggle T4 did it in 15.5 minutes, reached the best validation loss of the series, and then spent the rest of the run memorising Shakespeare. Mixed precision, early stopping and what the curve taught me."
+featuredImage: "https://www.jageticbojan.com/images/blog/building-jagillm-3-cover.png"
+tags: [{ slug: "ai", name: "ai" }, { slug: "python", name: "python" }]
+series: { slug: "building-jagillm", name: "Building JagiLLM", part: 3 }
+inPreparation: true
+---
+
+## Where Part 2 left off
+
+The 1.8M-parameter character model stopped improving, and the experiments said why: the model was too small, not the training too short. So the next step is a bigger model. The `big` preset:
+
+<Table header={['', 'Part 2 (small)', 'big preset']} content={[
+['Layers x width', '4 x 192', '6 x 384'],
+['Context', '128 chars', '256 chars'],
+['Dropout', '0.1', '0.2'],
+['Parameters', '1.8M', '10.77M'],
+['Batch / steps', '32 / 3,000', '64 / 5,000']
+]} />
+
+On my CPU it trains at about 2,200 tokens per second. 5,000 steps of 64 x 256 characters is 82M tokens, so about **11 hours**. Possible overnight, but every mistake costs a night. Time for a GPU.
+
+## Which GPU?
+
+<LgList>
+<li>**The Radeon RX 580 (8 GB) in my desktop.** Current ROCm and PyTorch no longer support it. There are unofficial community builds for Linux, but the desktop runs Windows, and DirectML, the Windows route for AMD cards, is abandoned. Not worth a weekend of driver archaeology.</li>
+<li>**A rented GPU.** RunPod has an RTX 4090 for about $0.34 an hour. Cheap, fast, and the obvious choice if the free option fails.</li>
+<li>**Kaggle Notebooks, free.** An NVIDIA T4 with 16 GB, about 30 GPU hours per week, sessions of up to 12 hours. This is what I picked.</li>
+</LgList>
+
+Setting up Kaggle:
+
+<LgNumberList>
+<li>Create an account and **verify your phone number**. Without it you get neither a GPU nor internet access in notebooks.</li>
+<li>Create a notebook, import <Link href="https://github.com/basskibo/jagillm/blob/main/notebooks/kaggle_charlm_big.ipynb">notebooks/kaggle_charlm_big.ipynb</Link> from the repo.</li>
+<li>In the right panel, Settings: **Accelerator: GPU T4 x2** and **Internet: On**.</li>
+<li>**Save Version, then Save & Run All**. This runs the whole notebook in the background, so you can close the browser. Results show up in the Output tab of that version.</li>
+</LgNumberList>
+
+The notebook itself is short: clone the repo, download tinyshakespeare, run the tests, train, generate samples.
+
+<HighlightBox>My first run failed in seconds: "nvidia-smi: not found" and "Could not resolve host: github.com". I had skipped the phone verification, so the notebook silently ran on CPU without internet. Verify first, then pick the accelerator.</HighlightBox>
+
+## Code changes: device and mixed precision
+
+Two changes to the training script. The first is trivial: pick the GPU when there is one.
+
+```python
+def pick_device(name):
+    if name == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    return name
+```
+
+The second matters more. GPUs are much faster with 16-bit numbers than with 32-bit ones, so the matrix multiplications should run in reduced precision while the weights stay in float32. PyTorch calls this *autocast*. There are two 16-bit formats:
+
+<LgList>
+<li>**bfloat16** has the same range as float32, just fewer digits. It needs an Ampere or newer GPU (RTX 30xx, 40xx, A100).</li>
+<li>**float16** has more digits but a much smaller range. The T4 (compute capability 7.5) only has this one.</li>
+</LgList>
+
+```python
+def gpu_dtype(device):
+    if device != "cuda":
+        return None  # CPU: plain float32
+    return torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+```
+
+The problem with float16's small range: gradients are often tiny numbers, and anything below about 6e-8 rounds to exactly zero. Those weights simply stop learning. The fix is a **GradScaler**:
+
+```python
+scaler = torch.amp.GradScaler("cuda", enabled=gpu_dtype(device) == torch.float16)
+
+with autocast(device):
+    _, loss = model(x, y)
+opt.zero_grad(set_to_none=True)
+scaler.scale(loss).backward()   # loss x a big factor, so small gradients survive in float16
+scaler.unscale_(opt)            # back to real sizes before clipping
+torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+scaler.step(opt)                # skips the step if a gradient became inf or nan
+scaler.update()                 # adjusts the factor for the next step
+```
+
+<SmList>
+<li>**Scale**: multiply the loss by a large factor before backward, so every gradient is that much bigger and stays above the float16 floor.</li>
+<li>**Unscale**: divide the gradients back before clipping, otherwise the clipping threshold of 1.0 would compare against inflated numbers.</li>
+<li>**Skip**: if the factor was too big and something overflowed to inf or nan, that step is skipped and the factor shrinks.</li>
+</SmList>
+
+On CPU and on bfloat16 GPUs the scaler is disabled and does nothing, so the same script runs everywhere.
+
+## Results: 45x faster
+
+<Table header={['', 'CPU', 'Kaggle T4']} content={[
+['Speed', '~2,200 tokens/s', '~97,600 tokens/s (about 45x)'],
+['5,000 steps', '~11 h (estimated)', '15.5 min'],
+['Best val loss', '1.475 (small model, context 256)', '1.457 at step 2,000']
+]} />
+
+Eleven hours became a quarter of an hour, for free. And the bigger model reached **1.457**, the best validation loss of the series so far. Then it kept going for another 3,000 steps:
+
+<LossChart data={[[0, 4.1758, 4.1707],[250, 2.1654, 2.2230],[500, 1.5948, 1.7720],[750, 1.3928, 1.6122],[1000, 1.2868, 1.5437],[1250, 1.2160, 1.4980],[1500, 1.1592, 1.4791],[1750, 1.1111, 1.4783],[2000, 1.0549, 1.4574],[2250, 1.0106, 1.4792],[2500, 0.9633, 1.4932],[2750, 0.9145, 1.5129],[3000, 0.8634, 1.5446],[3250, 0.8200, 1.5559],[3500, 0.7782, 1.5918],[3750, 0.7391, 1.6135],[4000, 0.7022, 1.6408],[4250, 0.6744, 1.6554],[4500, 0.6500, 1.6757],[4750, 0.6308, 1.6901],[4999, 0.6173, 1.7046]]} baseline={4.17} baselineLabel="random guess, ln(65)" />
+
+<LgList>
+<li>**Steps 0 to 2,000: faster learning.** The big model is at 1.54 after 1,000 steps; the small one was at 1.71. More capacity, more learned per step.</li>
+<li>**Step 2,000: the peak.** Validation loss 1.457.</li>
+<li>**Steps 2,000 to 5,000: memorising.** Train loss keeps falling, to 0.617. Validation loss climbs back to 1.705. The gap ends at +1.09, against +0.21 for the small model.</li>
+</LgList>
+
+A train loss of 0.62 per character means the model predicts the training text far better than any reader of Shakespeare could. It isn't learning English any more, it is learning *this file*. The best-val checkpoint saved the step-2,000 weights, so the result is fine, but 60% of the run was wasted GPU time.
+
+Samples from the saved model, temperature 0.8:
+
+```text
+RIVERS:
+When Ratcliff? therefore, get thee the tide, may I be brief:
+The one shall be ta'en to call thee sorrow needful side.
+
+QUEEN MARGARET:
+What, what cause? what caitiff and what is gone?
+```
+
+Better than Part 2: real character names (Rivers, Ratcliff, Queen Margaret all appear in Richard III), real words like "caitiff" and "ta'en", and lines that almost scan. Still no meaning.
+
+## The fix: early stopping
+
+If validation loss hasn't improved for a while, stop. The helper is small:
+
+```python
+class EarlyStopper:
+    def __init__(self, patience, min_delta=0.0):
+        self.patience, self.min_delta = patience, min_delta
+        self.best, self.bad_evals = float("inf"), 0
+
+    def update(self, val):
+        if val < self.best - self.min_delta:
+            self.best, self.bad_evals = val, 0
+            return True, False                    # improved: save a checkpoint
+        self.bad_evals += 1
+        return False, self.patience > 0 and self.bad_evals >= self.patience  # stop?
+```
+
+<SmList>
+<li>`--patience N`: stop after N evaluations without improvement. 0 turns it off.</li>
+<li>`--min-delta`: an improvement smaller than this doesn't count, so noise can't keep a dead run alive.</li>
+</SmList>
+
+The `big` preset now has it on by default with patience 4, which is 1,000 steps at one eval every 250. A test replays the validation losses of this exact run and checks that training stops at step 3,000 instead of 5,000 and keeps the step-2,000 weights. That's 40% of the GPU time back, and a test that will catch me if I ever break it.
+
+## What I learned
+
+<LgNumberList>
+<li>**A free T4 is plenty for this stage.** 45x the CPU, no cost, and background runs. The only catches were the phone verification and float16.</li>
+<li>**Bigger model, faster learning, faster memorising.** 1 MB of text is about 2.5 passes over the data by step 2,000. After that the model has seen everything and starts storing it instead of generalising.</li>
+<li>**The limit is now the data.** More dropout or a smaller model would only trade one problem for another. The real fixes are more text and a better unit than characters, so the model stops spending capacity on spelling.</li>
+</LgNumberList>
+
+## What's next
+
+Both at once: a BPE tokenizer written from scratch, a dataset 2,000 times bigger, and a model built from the parts current LLMs use (RoPE, RMSNorm, SwiGLU).
+
+The code, the notebook and the logs of this run are on GitHub: <Link href="https://github.com/basskibo/jagillm">basskibo/jagillm</Link> (experiment `02-charlm-big-gpu`).
