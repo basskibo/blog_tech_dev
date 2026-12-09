@@ -7,11 +7,12 @@ const TECH = {
 	SiNodedotjs: 'Node.js', SiExpress: 'Express', SiReact: 'React', SiTypescript: 'TypeScript',
 	SiDocker: 'Docker', SiJenkins: 'Jenkins', SiMongodb: 'MongoDB', SiRedis: 'Redis',
 	SiRabbitmq: 'RabbitMQ', SiAngularjs: 'AngularJS', SiAmazonaws: 'AWS', SiPostgresql: 'Postgres',
-	SiSocketdotio: 'Socket.io', SiHeroku: 'Heroku', SiIonic: 'Ionic', SiSencha: 'Sencha'
+	SiSocketdotio: 'Socket.io', SiHeroku: 'Heroku', SiIonic: 'Ionic', SiSencha: 'Sencha',
+	SiPython: 'Python', SiPytorch: 'PyTorch'
 }
 
 const JOBS = [
-	{ period: 'October 2022 ~ Present', company: 'CodeMeUp / ext. Truedigital', role: 'Web developer', tech: ['SiNodedotjs', 'SiReact', 'SiTypescript', 'SiDocker'], desc: ['Smart TV apps on Tizen and webOS, plus a hospitality platform with Node.js and React.', 'CI/CD, Docker packaging, and AWS services for the SDK workflow.'] },
+	{ period: 'October 2022 ~ Present', company: 'CodeMeUp / ext. Truedigital', role: 'Software engineer, AI and agentic systems', tech: ['SiPython', 'SiPytorch', 'SiTypescript', 'SiNodedotjs', 'SiDocker'], desc: ['Agentic AI systems: LLM agents with tool use, multi-agent orchestration and MCP integrations.', 'Training and fine-tuning language models in PyTorch, with evaluation and experiment tracking.', 'Production backends in Node.js and TypeScript, CI/CD, Docker and AWS for the products that ship them.'] },
 	{ period: 'March 2017 ~ October 2022', company: 'OBLO Living / RT-RK', role: 'Full stack developer, DevOps', tech: ['SiNodedotjs', 'SiMongodb', 'SiRedis', 'SiDocker', 'SiAmazonaws'], desc: ['Cloud IoT platform for Zigbee, Z-Wave and Wise devices, scaled toward a million MQTT clients.', 'EMQX, RabbitMQ, Redis, MongoDB replication, NGINX and Jenkins.'] },
 	{ period: 'March 2016 ~ October 2017', company: 'Iguana Development', role: 'CEO, Full stack developer', tech: ['SiNodedotjs', 'SiMongodb', 'SiAngularjs'], desc: ['Realtime audience platform for sports arenas.', 'Architecture for high websocket load on AWS.'] },
 	{ period: 'June 2016 ~ March 2017', company: 'Ploush GmbH', role: 'Full stack developer', tech: ['SiNodedotjs', 'SiMongodb', 'SiSocketdotio', 'SiAmazonaws'], desc: ['Same arena product: Node, Sails, MongoDB, Socket.io and AngularJS.'] },

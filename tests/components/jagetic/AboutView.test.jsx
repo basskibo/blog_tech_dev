@@ -39,10 +39,10 @@ describe('AboutView', () => {
 
 	it('opens the first job by default and shows its tech with friendly names', () => {
 		const { container } = render(<AboutView />)
-		expect(screen.getByText(/Smart TV apps on Tizen/)).toBeInTheDocument()
+		expect(screen.getByText(/Agentic AI systems/)).toBeInTheDocument()
 		// Scoped to the open job: the "Tools I use" strip lists the same names.
 		const body = within(container.querySelector('.job-body'))
-		expect(body.getByText('Node.js')).toBeInTheDocument()
+		expect(body.getByText('PyTorch')).toBeInTheDocument()
 		expect(body.getByText('TypeScript')).toBeInTheDocument()
 		expect(screen.queryByText(/Cloud IoT platform/)).toBeNull()
 	})
@@ -53,10 +53,10 @@ describe('AboutView', () => {
 		expect(job(/OBLO Living/)).toHaveAttribute('aria-expanded', 'true')
 		expect(job(/CodeMeUp/)).toHaveAttribute('aria-expanded', 'false')
 		expect(screen.getByText(/Cloud IoT platform/)).toBeInTheDocument()
-		expect(screen.queryByText(/Smart TV apps on Tizen/)).toBeNull()
+		expect(screen.queryByText(/Agentic AI systems/)).toBeNull()
 		fireEvent.click(job(/OBLO Living/))
 		expect(job(/OBLO Living/)).toHaveAttribute('aria-expanded', 'false')
 		expect(screen.queryByText(/Cloud IoT platform/)).toBeNull()
-		expect(screen.queryByText(/Smart TV apps on Tizen/)).toBeNull()
+		expect(screen.queryByText(/Agentic AI systems/)).toBeNull()
 	})
 })
