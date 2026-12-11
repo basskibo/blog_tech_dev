@@ -1,0 +1,6 @@
+google.com, pub-3181880928286370, DIRECT, f08c47fec0942fa0
+vungle.com, 6b1bdd66379020c839a0835a, DIRECT, c107d686becd2d77
+# Sawmill Tycoon mediation (AdMob bidding, ADS-STRATEGY.md 2026-12-11). TODO(owner): once each account is open, paste the
+# exact line its dashboard gives and remove the "#" (the account IDs below are not known yet; a commented line is ignored).
+# unity.com, <Unity organization core ID>, DIRECT, 96cabb5fbdde37a7          (Unity Grow → Monetization → app-ads.txt)
+# applovin.com, <AppLovin account ID>, DIRECT, <TAG ID from AppLovin>       (AppLovin → Account → app-ads.txt)

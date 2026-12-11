@@ -18,6 +18,7 @@ public/rss.xml
 /out/
 
 /public/*
+!/public/app-ads.txt
 !/public/images/
 /public/images/*
 !/public/images/lofi/
